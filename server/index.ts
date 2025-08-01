@@ -57,15 +57,25 @@ app.use((req, res, next) => {
   }
 
   // ALWAYS serve the app on the port specified in the environment variable PORT
+  // IIS compatibility: Use IISNODE_HTTP_PORT if available (for IIS deployment)
   // Other ports are firewalled. Default to 5000 if not specified.
   // this serves both the API and the client.
-  // It is the only port that is not firewalled.
-  const port = parseInt(process.env.PORT || '5000', 10);
-  server.listen({
-    port,
-    host: "0.0.0.0",
-    reusePort: true,
-  }, () => {
-    log(`serving on port ${port}`);
-  });
+  const port = parseInt(process.env.PORT || process.env.IISNODE_HTTP_PORT || '5000', 10);
+  
+  // IIS compatibility: Don't specify host and reusePort for production IIS deployment
+  if (process.env.NODE_ENV === 'production' && process.env.IISNODE_HTTP_PORT) {
+    // IIS deployment - simpler listen configuration
+    server.listen(port, () => {
+      log(`serving on port ${port}`);
+    });
+  } else {
+    // Development or standard deployment
+    server.listen({
+      port,
+      host: "0.0.0.0",
+      reusePort: true,
+    }, () => {
+      log(`serving on port ${port}`);
+    });
+  }
 })();
