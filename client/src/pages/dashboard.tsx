@@ -1,10 +1,14 @@
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { Header } from "@/components/layout/header";
 import { StatsCards } from "@/components/stats-cards";
 import { FilterBar } from "@/components/filter-bar";
 import { LicenseTable } from "@/components/license-table";
+import { AddLicenseDialog } from "@/components/dialogs/add-license-dialog";
+import { EditLicenseDialog } from "@/components/dialogs/edit-license-dialog";
+import { LicenseDetailDialog } from "@/components/dialogs/license-detail-dialog";
 import { useToast } from "@/hooks/use-toast";
+import { apiRequest } from "@/lib/queryClient";
 import type { LicenseWithDetails } from "@shared/schema";
 
 export default function Dashboard() {
@@ -12,6 +16,10 @@ export default function Dashboard() {
   const [vendorFilter, setVendorFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [selectedLicense, setSelectedLicense] = useState<LicenseWithDetails | null>(null);
+  const [editingLicense, setEditingLicense] = useState<LicenseWithDetails | null>(null);
+  const [detailDialogOpen, setDetailDialogOpen] = useState(false);
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -71,6 +79,34 @@ export default function Dashboard() {
     });
   };
 
+  const renewLicenseMutation = useMutation({
+    mutationFn: async (license: LicenseWithDetails) => {
+      const newRenewalDate = new Date();
+      newRenewalDate.setFullYear(newRenewalDate.getFullYear() + 1);
+      
+      return apiRequest(`/api/licenses/${license.id}`, "PUT", {
+        ...license,
+        renewalDate: newRenewalDate.toISOString(),
+        status: "active",
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/licenses"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/stats"] });
+      toast({
+        title: "License Renewed",
+        description: "The license has been renewed for one year.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to renew license. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
   const handleRefresh = () => {
     queryClient.invalidateQueries({ queryKey: ['/api/licenses'] });
     queryClient.invalidateQueries({ queryKey: ['/api/dashboard/stats'] });
@@ -81,35 +117,21 @@ export default function Dashboard() {
   };
 
   const handleViewLicense = (license: LicenseWithDetails) => {
-    // TODO: Implement license detail view
-    toast({
-      title: "View License",
-      description: `Viewing details for ${license.title}`,
-    });
+    setSelectedLicense(license);
+    setDetailDialogOpen(true);
   };
 
   const handleEditLicense = (license: LicenseWithDetails) => {
-    // TODO: Implement license edit form
-    toast({
-      title: "Edit License",
-      description: `Editing ${license.title}`,
-    });
+    setEditingLicense(license);
+    setEditDialogOpen(true);
   };
 
   const handleRenewLicense = (license: LicenseWithDetails) => {
-    // TODO: Implement license renewal process
-    toast({
-      title: "Renew License",
-      description: `Initiating renewal for ${license.title}`,
-    });
+    renewLicenseMutation.mutate(license);
   };
 
   const handleAddLicense = () => {
-    // TODO: Implement add license form
-    toast({
-      title: "Add License",
-      description: "Opening license creation form",
-    });
+    // AddLicenseDialog manages its own state through trigger
   };
 
   return (
@@ -140,6 +162,23 @@ export default function Dashboard() {
           onRenew={handleRenewLicense}
         />
       </main>
+
+      {/* Dialogs */}
+      <AddLicenseDialog />
+
+      <LicenseDetailDialog
+        license={selectedLicense}
+        open={detailDialogOpen}
+        onOpenChange={setDetailDialogOpen}
+        onEdit={handleEditLicense}
+        onRenew={handleRenewLicense}
+      />
+
+      <EditLicenseDialog
+        license={editingLicense}
+        open={editDialogOpen}
+        onOpenChange={setEditDialogOpen}
+      />
     </div>
   );
 }
