@@ -8,6 +8,8 @@ import Dashboard from "@/pages/dashboard";
 import Licenses from "@/pages/licenses";
 import Vendors from "@/pages/vendors";
 import Categories from "@/pages/categories";
+import Reports from "@/pages/reports";
+import Settings from "@/pages/settings";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -19,6 +21,8 @@ function Router() {
         <Route path="/licenses" component={Licenses} />
         <Route path="/vendors" component={Vendors} />
         <Route path="/categories" component={Categories} />
+        <Route path="/reports" component={Reports} />
+        <Route path="/settings" component={Settings} />
         <Route component={NotFound} />
       </Switch>
     </div>

@@ -1,10 +1,15 @@
 import { useState, useEffect } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { Header } from "@/components/layout/header";
 import { FilterBar } from "@/components/filter-bar";
 import { LicenseTable } from "@/components/license-table";
+import { AddLicenseDialog } from "@/components/dialogs/add-license-dialog";
+import { EditLicenseDialog } from "@/components/dialogs/edit-license-dialog";
+import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
+import { apiRequest } from "@/lib/queryClient";
+import { Plus } from "lucide-react";
 import type { LicenseWithDetails } from "@shared/schema";
 
 export default function Licenses() {
@@ -12,6 +17,10 @@ export default function Licenses() {
   const [vendorFilter, setVendorFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [selectedLicense, setSelectedLicense] = useState<LicenseWithDetails | null>(null);
+  const [editingLicense, setEditingLicense] = useState<LicenseWithDetails | null>(null);
+  const [detailDialogOpen, setDetailDialogOpen] = useState(false);
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [, setLocation] = useLocation();
@@ -89,32 +98,51 @@ export default function Licenses() {
     });
   };
 
+  // Renew license mutation
+  const renewLicenseMutation = useMutation({
+    mutationFn: async (license: LicenseWithDetails) => {
+      const renewalDate = new Date(license.renewalDate);
+      renewalDate.setFullYear(renewalDate.getFullYear() + 1);
+      
+      return apiRequest(`/api/licenses/${license.id}`, "PUT", {
+        ...license,
+        renewalDate: renewalDate.toISOString().split('T')[0],
+        status: 'active'
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/licenses'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/dashboard/stats'] });
+      toast({
+        title: "License Renewed",
+        description: "License has been renewed for another year.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to renew license. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
   const handleViewLicense = (license: LicenseWithDetails) => {
-    toast({
-      title: "View License",
-      description: `Viewing details for ${license.title}`,
-    });
+    setSelectedLicense(license);
+    setDetailDialogOpen(true);
   };
 
   const handleEditLicense = (license: LicenseWithDetails) => {
-    toast({
-      title: "Edit License",
-      description: `Editing ${license.title}`,
-    });
+    setEditingLicense(license);
+    setEditDialogOpen(true);
   };
 
   const handleRenewLicense = (license: LicenseWithDetails) => {
-    toast({
-      title: "Renew License",
-      description: `Initiating renewal for ${license.title}`,
-    });
+    renewLicenseMutation.mutate(license);
   };
 
   const handleAddLicense = () => {
-    toast({
-      title: "Add License",
-      description: "Opening license creation form",
-    });
+    // This will be handled by the AddLicenseDialog trigger button
   };
 
   return (
@@ -123,8 +151,18 @@ export default function Licenses() {
         title="Software Licenses"
         subtitle="Manage all your software licenses and renewals"
         onSearch={setSearchQuery}
-        onAddNew={handleAddLicense}
+        showAddButton={false}
       />
+      
+      {/* Custom Add Button with Dialog */}
+      <div className="px-6 py-2 bg-white border-b border-slate-200">
+        <AddLicenseDialog>
+          <Button className="bg-brand-600 hover:bg-brand-700">
+            <Plus className="h-4 w-4 mr-2" />
+            Add License
+          </Button>
+        </AddLicenseDialog>
+      </div>
       
       <main className="p-6">
         <FilterBar
@@ -142,6 +180,16 @@ export default function Licenses() {
           onEdit={handleEditLicense}
           onRenew={handleRenewLicense}
         />
+
+        {/* Dialog Components */}
+
+        {editingLicense && (
+          <EditLicenseDialog
+            license={editingLicense}
+            open={editDialogOpen}
+            onOpenChange={setEditDialogOpen}
+          />
+        )}
       </main>
     </div>
   );
